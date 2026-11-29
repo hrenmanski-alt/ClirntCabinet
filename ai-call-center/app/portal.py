@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from . import db
@@ -104,9 +104,8 @@ def _need_user(request: Request):
 
 @router.get("/", include_in_schema=False)
 def index(request: Request):
-    if _user(request):
-        return RedirectResponse("/dashboard", status_code=302)
-    return RedirectResponse("/login", status_code=302)
+    landing = Path(__file__).parent / "static" / "landing" / "index.html"
+    return FileResponse(landing, media_type="text/html")
 
 
 @router.get("/register", response_class=HTMLResponse)
