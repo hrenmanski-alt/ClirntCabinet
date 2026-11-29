@@ -64,7 +64,7 @@ python3 tools/gif_to_braille.py --src deploy_space/assets/hand_rotate.gif \
 
 ## Где используется
 
-`deploy_space/index.html` — светлая витрина в стиле Apple-рекламы:
+`deploy_space/index.html` — светлая витрина в стиле Apple-рекламы, оформленная по скачанному скиллу `skills/apple-design-system/SKILL.md` (Markdown, MIT):
 
 - скачанный GIF с вращающейся ладонью на заднем плане: `background-size: cover`, `opacity: .13`, `grayscale(1)`, поверх — белая вуаль для читаемости;
 - та же ладонь в Braille-анимации в большой «продуктовой» карточке;

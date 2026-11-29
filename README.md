@@ -60,3 +60,4 @@ ai-call-center/
 Как именно работает звонок — в [CALLS.md](CALLS.md).
 Простая схема работы и план до 30 ноября — в [ARCHITECTURE.md](ARCHITECTURE.md).
 Подробный журнал работ — в [DEV_LOG.md](DEV_LOG.md).
+Дизайн витрины: [DESIGN_TOOLS.md](DESIGN_TOOLS.md) и скачанный скилл [apple-design-system](skills/apple-design-system/README.md).
