@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Email-рассылка — ClirntCabinet{% endblock %}
+{% block content %}
+<h1>Email-рассылка</h1>
+<p class="lead">База → письмо → подтверждение → отправка. Каждое письмо содержит ссылку на отписку.</p>
+
+<div class="stats">
+  <div class="stat"><div class="stat-num">{{ limits.remaining }}</div><div class="stat-label">осталось сегодня</div></div>
+  <div class="stat"><div class="stat-num">{{ contact_stats.get('active', 0) }}</div><div class="stat-label">активных контактов</div></div>
+  <div class="stat"><div class="stat-num">{{ contact_stats.get('unsubscribed', 0) }}</div><div class="stat-label">отписались</div></div>
+</div>
+
+<div class="two-columns">
+  <section class="form-card">
+    <h2>1. Почтовый канал</h2>
+    <form class="form" id="channel-form">
+      <label>Название<input name="name" placeholder="Gmail для рассылок"></label>
+      <label>Тип
+        <select class="input-select" name="provider" id="mail-provider">
+          <option value="mock">Демо (ничего не отправляет)</option>
+          <option value="smtp">Gmail / SMTP</option>
+        </select>
+      </label>
+      <div id="smtp-fields" style="display:none">
+        <label>Логин Gmail<input name="username" type="email" placeholder="you@gmail.com"></label>
+        <label>Пароль приложения<input name="password" type="password" placeholder="16 символов из Gmail"></label>
+        <label>Отправитель<input name="from_addr" type="email" placeholder="you@gmail.com"></label>
+      </div>
+      <button class="btn" type="submit">Сохранить канал</button>
+    </form>
+    <p class="hint">Пароль хранится на сервере и не показывается в списке.</p>
+    {% if channels %}
+    <table class="table">
+      <tr><th>ID</th><th>Название</th><th>Тип</th><th></th></tr>
+      {% for c in channels %}
+      <tr><td>{{ c['id'] }}</td><td>{{ c['name'] }}</td><td>{{ c['provider'] }}</td>
+        <td><button class="link-btn" type="button" data-channel="{{ c['id'] }}">Удалить</button></td></tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+  </section>
+
+  <section class="form-card">
+    <h2>2. Загрузить базу</h2>
+    <form class="form" id="contacts-form">
+      <label>Список: email или «email, Имя», по одному на строку
+        <textarea id="contacts-text" rows="8" placeholder="client1@mail.ru, Иван&#10;client2@mail.ru"></textarea>
+      </label>
+      <button class="btn" type="submit">Импортировать</button>
+    </form>
+    <p class="hint">Лимит импорта: {{ limits.max_import }}. Дубликаты и отписавшиеся пропускаются.</p>
+    {% if contacts %}
+    <table class="table"><tr><th>Email</th><th>Имя</th></tr>
+      {% for c in contacts %}<tr><td>{{ c['email'] }}</td><td>{{ c['name'] }}</td></tr>{% endfor %}
+    </table>
+    {% endif %}
+  </section>
+</div>
+
+<section class="form-card">
+  <h2>3. Письмо и запуск</h2>
+  <form class="form" id="campaign-form">
+    <label>Канал
+      <select class="input-select" id="campaign-channel">
+        {% for c in channels %}<option value="{{ c['id'] }}">{{ c['name'] }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Тема<input id="campaign-subject" placeholder="Ваше предложение"></label>
+    <label>Текст<textarea id="campaign-body" rows="6" placeholder="Здравствуйте, {{name}}! ..."></textarea></label>
+    <p class="hint">Можно использовать <code>&#123;&#123;name&#125;&#125;</code> и <code>&#123;&#123;unsubscribe&#125;&#125;</code>. Ссылка на отписку добавится автоматически.</p>
+    <button class="btn" type="button" id="campaign-preview">Создать черновик</button>
+    <div id="campaign-info" class="hint"></div>
+    <label class="hint"><input type="checkbox" id="campaign-confirm"> Подтверждаю отправку</label>
+    <button class="btn" type="button" id="campaign-run">Запустить рассылку</button>
+  </form>
+</section>
+
+<section class="form-card">
+  <h2>Кампании</h2>
+  {% if campaigns %}
+  <table class="table">
+    <tr><th>ID</th><th>Тема</th><th>Статус</th><th>Отправлено</th><th>Ошибок</th></tr>
+    {% for c in campaigns %}
+    <tr><td>{{ c['id'] }}</td><td>{{ c['subject'][:50] }}</td><td>{{ c['status'] }}</td>
+      <td>{{ c['sent'] }}/{{ c['total'] }}</td><td>{{ c['failed'] }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">Кампаний пока нет.</p>{% endif %}
+</section>
+
+<script>
+const provider = document.getElementById('mail-provider');
+provider.addEventListener('change', () => {
+  document.getElementById('smtp-fields').style.display = provider.value === 'smtp' ? 'block' : 'none';
+});
+document.getElementById('channel-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  const r = await fetch('/api/mail/channels', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+  if (r.ok) location.reload(); else alert((await r.json()).detail || 'Ошибка');
+});
+document.querySelectorAll('[data-channel]').forEach((b) => b.addEventListener('click', async () => {
+  if (!confirm('Удалить канал?')) return;
+  await fetch('/api/mail/channels/' + b.dataset.channel, {method:'DELETE'});
+  location.reload();
+}));
+document.getElementById('contacts-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const items = document.getElementById('contacts-text').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const r = await fetch('/api/mail/contacts', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({items})});
+  const j = await r.json();
+  if (!r.ok) { alert(j.detail || 'Ошибка'); return; }
+  alert('Добавлено: ' + j.added + ', пропущено: ' + j.skipped);
+  location.reload();
+});
+let campaignId = null;
+document.getElementById('campaign-preview').addEventListener('click', async () => {
+  const body = {
+    channel_id: Number(document.getElementById('campaign-channel').value),
+    subject: document.getElementById('campaign-subject').value,
+    body: document.getElementById('campaign-body').value
+  };
+  const r = await fetch('/api/mail/campaigns', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const j = await r.json();
+  if (!r.ok) { alert(j.detail || 'Ошибка'); return; }
+  campaignId = j.id;
+  document.getElementById('campaign-info').textContent = 'Черновик #' + j.id + ', писем: ' + j.total + '. Первые: ' + j.preview.join(', ');
+});
+document.getElementById('campaign-run').addEventListener('click', async () => {
+  if (!campaignId) { alert('Сначала создай черновик'); return; }
+  const r = await fetch('/api/mail/campaigns/' + campaignId + '/run', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({confirm: document.getElementById('campaign-confirm').checked})
+  });
+  const j = await r.json();
+  if (!r.ok) { alert(j.detail || 'Ошибка'); return; }
+  alert('Запущено. Статус обновится в таблице.');
+  setTimeout(() => location.reload(), 1500);
+});
+</script>
+{% endblock %}

@@ -50,6 +50,11 @@ class Settings:
     social_confirm_required: bool = os.getenv("SOCIAL_CONFIRM_REQUIRED", "1") == "1"
     social_worker: bool = os.getenv("SOCIAL_WORKER", "1") == "1"
     social_interval: int = _int("SOCIAL_INTERVAL", 30)
+
+    mail_daily_limit: int = _int("MAIL_DAILY_LIMIT", 400)
+    mail_rate_limit: float = float(os.getenv("MAIL_RATE_LIMIT", "1.0"))
+    mail_max_import: int = _int("MAIL_MAX_IMPORT", 5000)
+    mail_confirm_required: bool = os.getenv("MAIL_CONFIRM_REQUIRED", "1") == "1"
     business_planner_llm: bool = os.getenv("BUSINESS_PLANNER_LLM", "0") == "1"
     hourly_rate: int = _int("HOURLY_RATE", 3000)
 
