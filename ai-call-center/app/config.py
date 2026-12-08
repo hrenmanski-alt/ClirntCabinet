@@ -44,6 +44,12 @@ class Settings:
     github_token: str = os.getenv("GITHUB_TOKEN", "").strip()
     huggingface_token: str = os.getenv("HF_TOKEN", "").strip()
     https_proxy: str = os.getenv("HTTPS_PROXY", "").strip()
+
+    social_daily_limit: int = _int("SOCIAL_DAILY_LIMIT", 50)
+    social_max_batch: int = _int("SOCIAL_MAX_BATCH", 100)
+    social_confirm_required: bool = os.getenv("SOCIAL_CONFIRM_REQUIRED", "1") == "1"
+    social_worker: bool = os.getenv("SOCIAL_WORKER", "1") == "1"
+    social_interval: int = _int("SOCIAL_INTERVAL", 30)
     business_planner_llm: bool = os.getenv("BUSINESS_PLANNER_LLM", "0") == "1"
     hourly_rate: int = _int("HOURLY_RATE", 3000)
 

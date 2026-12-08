@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Автопостинг — ClirntCabinet{% endblock %}
+{% block content %}
+<h1>Автопостинг</h1>
+<p class="lead">Загрузи базу текстов, выбери канал и отправь. Ничего не уходит без твоего подтверждения.</p>
+
+<div class="stats">
+  <div class="stat"><div class="stat-num">{{ limits.remaining }}</div><div class="stat-label">осталось сегодня</div></div>
+  <div class="stat"><div class="stat-num">{{ limits.sent_today }}</div><div class="stat-label">отправлено за 24ч</div></div>
+  <div class="stat"><div class="stat-num">{{ limits.daily_limit }}</div><div class="stat-label">дневной лимит</div></div>
+</div>
+
+{% if error %}<div class="alert">{{ error }}</div>{% endif %}
+
+<div class="two-columns">
+  <section class="form-card">
+    <h2>1. Подключить канал</h2>
+    <form class="form" method="post" action="/api/social/channels" id="channel-form">
+      <label>Провайдер
+        <select class="input-select" name="provider" id="channel-provider">
+          {% for p in providers %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Название<input name="name" placeholder="Мой Telegram-канал"></label>
+      <label id="fld-token">Токен<input name="token" type="password" placeholder="не показывается в интерфейсе"></label>
+      <label id="fld-chat">Chat ID / owner_id<input name="chat_id" placeholder="@mychannel или -100..."></label>
+      <button class="btn" type="submit">Добавить канал</button>
+    </form>
+    <p class="hint">Реальные токены хранятся только на сервере, в список они не попадают.</p>
+  </section>
+
+  <section class="form-card">
+    <h2>2. Загрузить базу</h2>
+    <form class="form" id="batch-form">
+      <label>Канал
+        <select class="input-select" id="batch-channel">
+          {% for c in channels %}<option value="{{ c['id'] }}">{{ c['name'] }} ({{ c['provider'] }})</option>{% endfor %}
+        </select>
+      </label>
+      <label>Тексты — по одному на строку
+        <textarea id="batch-text" rows="8" placeholder="Первый пост&#10;Второй пост&#10;Третий пост"></textarea>
+      </label>
+      <button class="btn" type="button" id="preview-btn">Предпросмотр</button>
+      <div id="preview" class="hint"></div>
+      <label class="hint"><input type="checkbox" id="batch-confirm"> Подтверждаю отправку</label>
+      <button class="btn" type="button" id="send-btn">Отправить</button>
+    </form>
+    <p class="hint">Лимит за раз: {{ limits.max_batch }}. Дневной лимит: {{ limits.daily_limit }}.</p>
+  </section>
+</div>
+
+<section class="form-card">
+  <h2>Каналы</h2>
+  {% if channels %}
+  <table class="table">
+    <tr><th>ID</th><th>Название</th><th>Провайдер</th><th></th></tr>
+    {% for c in channels %}
+    <tr>
+      <td>{{ c['id'] }}</td><td>{{ c['name'] }}</td><td>{{ c['provider'] }}</td>
+      <td><button class="link-btn" type="button" data-channel="{{ c['id'] }}">Удалить</button></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">Каналов пока нет.</p>{% endif %}
+</section>
+
+<section class="form-card">
+  <h2>Журнал</h2>
+  {% if posts %}
+  <table class="table">
+    <tr><th>ID</th><th>Текст</th><th>Статус</th><th>Ошибка</th></tr>
+    {% for p in posts %}
+    <tr>
+      <td>{{ p['id'] }}</td><td>{{ p['text'][:70] }}</td><td>{{ p['status'] }}</td><td>{{ p['error'][:80] }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">Отправок пока нет.</p>{% endif %}
+</section>
+
+<script>
+const form = document.getElementById('channel-form');
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(form));
+  const r = await fetch('/api/social/channels', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
+  });
+  if (r.ok) location.reload(); else alert((await r.json()).detail || 'Ошибка');
+});
+document.querySelectorAll('[data-channel]').forEach((b) => b.addEventListener('click', async () => {
+  if (!confirm('Удалить канал?')) return;
+  await fetch('/api/social/channels/' + b.dataset.channel, {method: 'DELETE'});
+  location.reload();
+}));
+let createdIds = [];
+document.getElementById('preview-btn').addEventListener('click', async () => {
+  const items = document.getElementById('batch-text').value.split('\n').map(s => s.trim()).filter(Boolean);
+  const channel = Number(document.getElementById('batch-channel').value);
+  const r = await fetch('/api/social/batch', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({channel_id: channel, items})
+  });
+  const j = await r.json();
+  if (!r.ok) { alert(j.detail || 'Ошибка'); return; }
+  createdIds = j.ids;
+  document.getElementById('preview').textContent = 'Создано черновиков: ' + j.created + '. Первые: ' + j.preview.join(' | ');
+});
+document.getElementById('send-btn').addEventListener('click', async () => {
+  if (!createdIds.length) { alert('Сначала нажми «Предпросмотр»'); return; }
+  const r = await fetch('/api/social/publish', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({confirm: document.getElementById('batch-confirm').checked, ids: createdIds})
+  });
+  const j = await r.json();
+  if (!r.ok) { alert(j.detail || 'Ошибка'); return; }
+  alert('Отправлено: ' + j.sent);
+  location.reload();
+});
+</script>
+{% endblock %}

@@ -77,6 +77,30 @@ def init_db() -> None:
                 created_at REAL NOT NULL,
                 finished_at REAL
             );
+            CREATE TABLE IF NOT EXISTS social_channels (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                provider TEXT NOT NULL,
+                name TEXT NOT NULL,
+                config TEXT NOT NULL DEFAULT '{}',
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS social_posts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                channel_id INTEGER NOT NULL REFERENCES social_channels(id) ON DELETE CASCADE,
+                text TEXT NOT NULL DEFAULT '',
+                media_url TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'draft',
+                external_id TEXT NOT NULL DEFAULT '',
+                error TEXT NOT NULL DEFAULT '',
+                scheduled_at REAL,
+                created_at REAL NOT NULL,
+                published_at REAL
+            );
+            CREATE INDEX IF NOT EXISTS idx_social_posts_user ON social_posts(user_id, status);
+            CREATE INDEX IF NOT EXISTS idx_social_posts_due ON social_posts(status, scheduled_at);
             """
         )
 
@@ -269,4 +293,120 @@ def stats(user_id: int) -> dict[str, int]:
             "workflows": count("workflows"),
             "invoices": count("invoices"),
             "calls": count("calls"),
+            "posts": count("social_posts"),
         }
+
+
+# ── Автопостинг ─────────────────────────────────────────────────────────────
+def create_social_channel(user_id: int, provider: str, name: str, config: dict[str, Any]) -> int:
+    with connect() as conn:
+        cur = conn.execute(
+            """INSERT INTO social_channels (user_id, provider, name, config, created_at)
+               VALUES (?,?,?,?,?)""",
+            (user_id, provider, name.strip(), json.dumps(config, ensure_ascii=False), time.time()),
+        )
+        return int(cur.lastrowid)
+
+
+def list_social_channels(user_id: int) -> list[sqlite3.Row]:
+    with connect() as conn:
+        return conn.execute(
+            "SELECT * FROM social_channels WHERE user_id = ? ORDER BY created_at DESC", (user_id,)
+        ).fetchall()
+
+
+def get_social_channel(channel_id: int, user_id: int | None = None) -> sqlite3.Row | None:
+    with connect() as conn:
+        if user_id is None:
+            return conn.execute("SELECT * FROM social_channels WHERE id = ?", (channel_id,)).fetchone()
+        return conn.execute(
+            "SELECT * FROM social_channels WHERE id = ? AND user_id = ?", (channel_id, user_id)
+        ).fetchone()
+
+
+def delete_social_channel(channel_id: int, user_id: int) -> None:
+    with connect() as conn:
+        conn.execute(
+            "DELETE FROM social_channels WHERE id = ? AND user_id = ?", (channel_id, user_id)
+        )
+
+
+def create_social_post(
+    user_id: int,
+    channel_id: int,
+    text: str,
+    media_url: str = "",
+    scheduled_at: float | None = None,
+) -> int:
+    with connect() as conn:
+        cur = conn.execute(
+            """INSERT INTO social_posts
+               (user_id, channel_id, text, media_url, status, scheduled_at, created_at)
+               VALUES (?,?,?,?,?,?,?)""",
+            (
+                user_id,
+                channel_id,
+                text.strip(),
+                media_url.strip(),
+                "scheduled" if scheduled_at else "draft",
+                scheduled_at,
+                time.time(),
+            ),
+        )
+        return int(cur.lastrowid)
+
+
+def list_social_posts(user_id: int, limit: int = 100) -> list[sqlite3.Row]:
+    with connect() as conn:
+        return conn.execute(
+            "SELECT * FROM social_posts WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
+            (user_id, limit),
+        ).fetchall()
+
+
+def get_social_post(post_id: int, user_id: int | None = None) -> sqlite3.Row | None:
+    with connect() as conn:
+        if user_id is None:
+            return conn.execute("SELECT * FROM social_posts WHERE id = ?", (post_id,)).fetchone()
+        return conn.execute(
+            "SELECT * FROM social_posts WHERE id = ? AND user_id = ?", (post_id, user_id)
+        ).fetchone()
+
+
+def due_social_posts(limit: int = 20) -> list[sqlite3.Row]:
+    with connect() as conn:
+        return conn.execute(
+            """SELECT * FROM social_posts
+               WHERE status = 'scheduled' AND scheduled_at <= ?
+               ORDER BY scheduled_at LIMIT ?""",
+            (time.time(), limit),
+        ).fetchall()
+
+
+def set_social_post_status(post_id: int, status: str, error: str = "", external_id: str = "") -> None:
+    with connect() as conn:
+        conn.execute(
+            "UPDATE social_posts SET status = ?, error = ?, external_id = ? WHERE id = ?",
+            (status, error[:500], external_id[:200], post_id),
+        )
+
+
+def mark_social_post_published(post_id: int, external_id: str = "") -> None:
+    with connect() as conn:
+        conn.execute(
+            """UPDATE social_posts
+               SET status = 'published', external_id = ?, published_at = ?, error = ''
+               WHERE id = ?""",
+            (external_id[:200], time.time(), post_id),
+        )
+
+
+def posts_sent_today(user_id: int) -> int:
+    day_start = time.time() - 86400
+    with connect() as conn:
+        row = conn.execute(
+            """SELECT COUNT(*) AS n FROM social_posts
+               WHERE user_id = ? AND status = 'published' AND published_at >= ?""",
+            (user_id, day_start),
+        ).fetchone()
+        return int(row["n"])
