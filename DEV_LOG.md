@@ -110,3 +110,11 @@
 - `deploy_space/index.html` заменён на v11: hero с вводом идеи, 4 таба (Сайт/Реклама/Соцканал/Звонок), демо-чат, стеклянные панели, фон из двух сцепленных колец, честная пометка, что ответы заготовлены.
 - Ассеты остались: `ascii_frames.js`, `business_full.png`, `infrastructure_short.png`, `hand_rotate.gif`.
 
+
+## 8 декабря — автопостинг
+
+- Добавлен модуль `/social`: каналы `mock`/`telegram`/`vk`, пакетная загрузка базы текстов, предпросмотр, отправка только с `confirm=true`, дневной лимит `SOCIAL_DAILY_LIMIT`, пакет `SOCIAL_MAX_BATCH`.
+- Токены каналов не отдаются в API/UI (`***`), ошибки провайдеров очищаются от токенов.
+- Фоновый воркер обрабатывает отложенные посты (`scheduled_at`), журнал statuses `draft/scheduled/published/failed`.
+- `tools/test_social.py`: 16 smoke-проверок, все прошли локально и на VPS.
+- Ветка `feature/autoposting`, коммит `00d1982`, развёрнут на VPS, сервис active.
