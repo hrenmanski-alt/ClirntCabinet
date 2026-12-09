@@ -15,8 +15,23 @@ _DB_PATH = Path(
 _DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 
+class _ClosingConnection(sqlite3.Connection):
+    """SQLite Connection, который реально закрывается при выходе из `with`.
+
+    Стандартный `sqlite3.Connection.__exit__` только коммитит/откатывает,
+    но оставляет соединение (и файловый дескриптор) открытым. При частых
+    вызовах из фоновых воркеров это приводит к исчерпанию лимита FD.
+    """
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            return super().__exit__(exc_type, exc, tb)
+        finally:
+            self.close()
+
+
 def connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(_DB_PATH, timeout=10)
+    conn = sqlite3.connect(_DB_PATH, timeout=10, factory=_ClosingConnection)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
